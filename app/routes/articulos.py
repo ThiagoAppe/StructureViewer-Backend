@@ -2,15 +2,10 @@ from fastapi import APIRouter, Query, HTTPException, Depends
 from typing import List
 from app.services.SIMReader.articulos import (
     ORDERED_FIELDS,
-    search_articles,
+    search_articles,                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      
     get_articles_data
 )
-from app.services.SIMReader.estructura import (
-    get_hijos,
-    get_padres,
-    get_last_level_padres,
-    get_all_hijos
-)
+
 from app.validation import auth_required
 
 router = APIRouter(prefix="/articulos", tags=["Artículos"])
@@ -38,7 +33,7 @@ def search_articulo(
         )
 
         return {
-            "total": len(results),
+            "count": len(results),
             "limit": limit,
             "offset": offset,
             "results": [
@@ -56,23 +51,3 @@ def search_articulo(
         raise HTTPException(status_code=400, detail=str(e))
     except Exception:
         raise HTTPException(status_code=500, detail="Error interno en la búsqueda de artículos.")
-
-@router.get("/get-article-data", dependencies=[Depends(auth_required)])
-def get_articles(
-    codes: str = Query(..., description="Lista de códigos separados por coma, ej: 02350-01,02351-02")
-):
-    """
-    Obtiene los campos permitidos de varios artículos por sus códigos.
-    """
-    art_codes = [c.strip() for c in codes.split(",") if c.strip()]
-    if not art_codes:
-        raise HTTPException(status_code=400, detail="No se proporcionaron códigos de artículos.")
-
-    try:
-        results = get_articles_data(art_codes)
-        return {
-            "total": len(results),
-            "results": results
-        }
-    except Exception:
-        raise HTTPException(status_code=500, detail="Error interno al obtener los artículos.")
