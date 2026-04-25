@@ -3,7 +3,8 @@ from app.services.SIMReader.estructura import (
     get_hijos,
     get_padres,
     get_last_level_padres,
-    get_all_hijos
+    get_all_hijos,
+    get_all_padres
 )
 from app.validation import auth_required
 
@@ -138,4 +139,33 @@ def get_structure_all_hijos(
         raise HTTPException(
             status_code=500,
             detail="Error interno al obtener todos los hijos."
+        )
+
+
+@router.get("/estructura/padres", dependencies=[Depends(auth_required)])
+def get_structure_all_padres(
+    codigo: str = Query(..., description="Código del artículo hijo")
+):
+    logger.debug(f"/estructura/padres llamado | codigo={codigo}")
+
+    try:
+        results = get_all_padres(codigo)
+
+        if results:
+            logger.debug(
+                f"/estructura/padres OK | codigo={codigo} | nodos_raiz={len(results)}"
+            )
+            logger.debug(results)
+        else:
+            logger.warning(
+                f"/estructura/padres sin resultados | codigo={codigo}"
+            )
+
+        return results
+
+    except Exception as e:
+        logger.exception(f"ERROR /estructura/padres | codigo={codigo}")
+        raise HTTPException(
+            status_code=500,
+            detail="Error interno al obtener todos los padres."
         )

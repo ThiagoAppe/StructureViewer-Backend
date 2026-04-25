@@ -18,7 +18,11 @@ def CropPDFRegion(pdf_path: Path, coords_data: Dict[str, int], page_number: int 
     poppler_bin_path = r"C:\Tools\poppler-24.08.0\Library\bin"
 
     # Convertir PDF a imagen (página específica)
-    pages = convert_from_path(str(pdf_path), poppler_path=poppler_bin_path)
+    pages = convert_from_path(
+    str(pdf_path),
+    dpi=300,  # 👈 agregar esto
+    poppler_path=poppler_bin_path
+    )
     zero_based_page_number = page_number - 1
     if zero_based_page_number < 0 or zero_based_page_number >= len(pages):
         raise ValueError(f"El PDF tiene {len(pages)} páginas, pero se pidió la página {page_number}")

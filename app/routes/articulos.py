@@ -45,7 +45,7 @@ def search_articulo(
                 {
                     "codigo": r["art_articu"].strip(),
                     "descripcion": r["art_descr1"].strip(),
-                    "cambio": r.get("art_cambio", "").strip() if r.get("art_cambio") else "-",
+                    "cambio": r.get("art_cambio", "").strip() if r.get("art_cambio") else None,
                     "stock": r.get("art_stoalm", 0)
                 }
                 for r in results

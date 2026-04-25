@@ -249,3 +249,119 @@ def get_all_hijos(padre_code: str) -> List[Dict[str, Any]]:
     )
 
     return [tree]
+
+
+
+def get_all_padres(hijo_code: str) -> List[Dict[str, Any]]:
+    visited = set()
+    all_codes = set()
+    query_count = 0
+    start_global = time.time()
+
+    logger.debug(f"get_all_padres iniciado para hijo_code={hijo_code}")
+
+    def normalize_code(val):
+        return val.strip().upper() if isinstance(val, str) else val
+
+    def fmt_qty(val):
+        if val is None:
+            return ""
+        try:
+            num = float(val)
+            return str(int(num)) if num.is_integer() else str(num)
+        except (ValueError, TypeError):
+            return str(val)
+
+    def get_padres_tree(code: str, level: int, cursor):
+        nonlocal query_count
+
+        code = normalize_code(code)
+
+        if code in visited:
+            return None
+
+        visited.add(code)
+        all_codes.add(code)
+
+        logger.debug(f"Procesando nodo codigo={code}, level={level}")
+
+        node = {
+            "codigo": code,
+            "cantidad": "",
+            "descripcion": "",
+            "letra_cambio": "",
+            "level": level,
+            "padres": []
+        }
+
+        cursor.execute(
+            """
+            SELECT TRIM(est_padre), est_cantid
+            FROM manufact.est
+            WHERE est_hijo = ?
+            AND (est_fechas IS NULL OR est_fechas = ?)
+            """,
+            (code, today)
+        )
+        query_count += 1
+
+        padres_rows = cursor.fetchall()
+
+        logger.debug(f"Encontrados {len(padres_rows)} padres para codigo={code}")
+
+        for row in padres_rows:
+            padre_code = normalize_code(row[0]) if row[0] else None
+            padre_cant = fmt_qty(row[1]) if len(row) > 1 else ""
+
+            if padre_code:
+                parent_node = get_padres_tree(padre_code, level + 1, cursor)
+                if parent_node:
+                    parent_node["cantidad"] = padre_cant
+                    node["padres"].append(parent_node)
+
+        return node
+
+    with get_sim_db() as conn:
+        cursor = conn.cursor()
+
+        tree = get_padres_tree(hijo_code, 0, cursor)
+
+        if not tree:
+            logger.debug("get_all_padres finalizado sin resultados")
+            return []
+
+        logger.debug(
+            f"Árbol generado. Códigos únicos encontrados: {len(all_codes)}, "
+            f"queries ejecutadas: {query_count}"
+        )
+
+        articles_info = get_articles_data(list(all_codes), cursor)
+
+    if isinstance(articles_info, list):
+        articles_dict = {
+            normalize_code(a.get("art_articu")): a
+            for a in articles_info
+            if a and a.get("art_articu")
+        }
+    else:
+        articles_dict = {
+            normalize_code(k): v for k, v in articles_info.items()
+        }
+
+    def enrich_tree(node):
+        info = articles_dict.get(node["codigo"])
+        if info:
+            node["descripcion"] = (info.get("art_descr1") or "").strip()
+            node["letra_cambio"] = (info.get("art_cambio") or "").strip()
+
+        for padre in node["padres"]:
+            enrich_tree(padre)
+
+    enrich_tree(tree)
+
+    logger.debug(
+        f"get_all_padres finalizado para hijo_code={hijo_code}. "
+        f"Tiempo total: {round(time.time() - start_global, 3)}s"
+    )
+
+    return [tree]

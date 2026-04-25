@@ -1,5 +1,7 @@
 import re
 import json
+import cv2
+import numpy as np
 from PIL import Image
 import pytesseract
 from pathlib import Path
@@ -10,62 +12,89 @@ from ___loggin___.logger import get_logger
 
 logger = get_logger(LogArea.SIM, LogCategory.SIMOCRSCANNER)
 
-# Ruta de tesseract (ajustar si estás en Linux o si ya está en el PATH)
 pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
+
+DEBUG_OCR = True
+
+
+def preprocess_for_ocr(pil_image: Image.Image):
+    img = np.array(pil_image)
+
+    # grayscale
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+
+    # upscale (MUY importante)
+    gray = cv2.resize(gray, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+
+    # binarización
+    _, thresh = cv2.threshold(gray, 150, 255, cv2.THRESH_BINARY_INV)
+
+    # limpiar ruido
+    kernel = np.ones((2, 2), np.uint8)
+    processed = cv2.morphologyEx(thresh, cv2.MORPH_CLOSE, kernel)
+
+    return processed
 
 
 def PerformOCR(image: Image.Image, save_base_path: Optional[Path] = None) -> dict:
-    """
-    Extrae texto y códigos desde una imagen usando OCR.
-
-    Parámetros:
-    - image: objeto PIL.Image con la imagen recortada.
-    - save_base_path: si se provee, se usa para guardar los resultados (sin extensión).
-
-    Retorna:
-    - dict con el texto extraído y los códigos detectados.
-    """
     logger.info("Iniciando OCR sobre imagen")
 
     try:
-        texto = pytesseract.image_to_string(image, lang="spa").strip()
-        codigos = re.findall(r"[A-Z]*\d+(?:/\d+)?", texto.upper())
+        processed = preprocess_for_ocr(image)
 
-        if not texto:
-            logger.warning("OCR no detectó texto en la imagen")
+        # distintos modos para probar
+        configs = {
+            "psm6": r'--oem 3 --psm 6 -c tessedit_char_whitelist=0123456789',
+            "psm11": r'--oem 3 --psm 11 -c tessedit_char_whitelist=0123456789',
+        }
 
-        if not codigos:
-            logger.warning("OCR no detectó códigos en el texto")
+        results = {}
 
-        logger.debug(
-            f"OCR finalizado | caracteres={len(texto)} | códigos_detectados={len(codigos)}"
-        )
+        for name, config in configs.items():
+            texto = pytesseract.image_to_string(processed, config=config).strip()
+            codigos = re.findall(r"\d+", texto)
+
+            results[name] = {
+                "text": texto,
+                "codes": codigos
+            }
+
+            if DEBUG_OCR:
+                logger.debug(f"[{name}] TEXT:\n{texto}")
+                logger.debug(f"[{name}] CODES: {codigos}")
+
+        # elegir mejor resultado (más códigos)
+        best = max(results.values(), key=lambda x: len(x["codes"]))
 
         if save_base_path:
             try:
-                text_file = save_base_path.with_suffix(".txt")
-                json_file = save_base_path.with_suffix(".json")
+                # guardar imágenes debug
+                if DEBUG_OCR:
+                    cv2.imwrite(str(save_base_path.with_name(save_base_path.name + "_processed.png")), processed)
 
-                with open(text_file, "w", encoding="utf-8", errors="ignore") as f:
-                    f.write(texto or "[No se encontró texto]")
+                # guardar texto
+                with open(save_base_path.with_suffix(".txt"), "w", encoding="utf-8") as f:
+                    f.write(best["text"] or "[No se encontró texto]")
 
-                with open(json_file, "w", encoding="utf-8") as f:
-                    json.dump(codigos or [], f, indent=4, ensure_ascii=False)
+                # guardar json
+                with open(save_base_path.with_suffix(".json"), "w", encoding="utf-8") as f:
+                    json.dump(best["codes"], f, indent=4)
 
-                logger.info(
-                    f"Resultados OCR guardados en {save_base_path.parent}"
-                )
+                # guardar comparativa
+                if DEBUG_OCR:
+                    with open(save_base_path.with_name(save_base_path.name + "_all_results.json"), "w", encoding="utf-8") as f:
+                        json.dump(results, f, indent=4)
 
-            except Exception as exc:
-                logger.exception(
-                    f"Error guardando resultados OCR en {save_base_path}"
-                )
+                logger.info(f"Resultados OCR guardados en {save_base_path.parent}")
+
+            except Exception:
+                logger.exception("Error guardando resultados OCR")
 
         return {
-            "text": texto,
-            "codes": codigos or []
+            "text": best["text"],
+            "codes": best["codes"]
         }
 
-    except Exception as exc:
+    except Exception:
         logger.exception("Error inesperado durante OCR")
         raise

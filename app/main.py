@@ -11,6 +11,7 @@ from app.routes.structure import router as structure_router
 #from app.routes.comparation import router as comparation_router
 from app.routes.documents import router as documents_router
 from app.routes.articulos import router as articulos_router
+from app.routes.files import router as files_router
 
 from app.services.files.files_handler import start_watchdog_scheduler
 
@@ -59,6 +60,7 @@ app.include_router(structure_router)
 app.include_router(articulos_router)
 #app.include_router(comparation_router)
 app.include_router(documents_router)
+app.include_router(files_router)
 
 
 @app.get("/")
