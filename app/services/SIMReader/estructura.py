@@ -1,4 +1,5 @@
 import time
+import copy
 from typing import List, Dict, Any
 
 from app.database import get_sim_db
@@ -135,9 +136,9 @@ def get_last_level_padres(hijo_code: str):
 
     return list(last_level_parents)
 
-
 def get_all_hijos(padre_code: str) -> List[Dict[str, Any]]:
-    visited = set()
+    visited = set()      # Solo para detectar ciclos en la rama actual
+    cache = {}           # Cache de árboles ya construidos
     all_codes = set()
     query_count = 0
     start_global = time.time()
@@ -156,12 +157,25 @@ def get_all_hijos(padre_code: str) -> List[Dict[str, Any]]:
         except (ValueError, TypeError):
             return str(val)
 
+    def update_levels(node, level):
+        node["level"] = level
+        for hijo in node["hijos"]:
+            update_levels(hijo, level + 1)
+
     def get_hijos_tree(code: str, level: int, cursor):
         nonlocal query_count
 
         code = normalize_code(code)
 
+        # Si ya fue construido, reutilizarlo sin volver a consultar la BD
+        if code in cache:
+            node = copy.deepcopy(cache[code])
+            update_levels(node, level)
+            return node
+
+        # Detectar ciclos reales
         if code in visited:
+            logger.warning(f"Ciclo detectado para código {code}")
             return None
 
         visited.add(code)
@@ -203,6 +217,11 @@ def get_all_hijos(padre_code: str) -> List[Dict[str, Any]]:
                     child_node["cantidad"] = hijo_cant
                     node["hijos"].append(child_node)
 
+        visited.remove(code)
+
+        # Guardar una copia en caché
+        cache[code] = copy.deepcopy(node)
+
         return node
 
     with get_sim_db() as conn:
@@ -229,7 +248,8 @@ def get_all_hijos(padre_code: str) -> List[Dict[str, Any]]:
         }
     else:
         articles_dict = {
-            normalize_code(k): v for k, v in articles_info.items()
+            normalize_code(k): v
+            for k, v in articles_info.items()
         }
 
     def enrich_tree(node):
